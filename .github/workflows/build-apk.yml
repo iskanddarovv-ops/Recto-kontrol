@@ -21,7 +21,7 @@ jobs:
           node-version: 22
 
       - name: Extract project
-        run: unzip -q resto-control-apk-ready2.zip -d app
+        run: unzip -q  RESTO-CONTROL-full-project.zip -d app
 
       - name: Setup Java
         uses: actions/setup-java@v4
