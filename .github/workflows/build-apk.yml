@@ -1,4 +1,3 @@
-hdshhdhdhd
 name: Build RESTO CONTROL APK
 
 on:
@@ -7,6 +6,9 @@ on:
     branches:
       - main
       - master
+    paths:
+      - '**.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -17,19 +19,53 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download project
+      - name: Download repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Find and extract newest project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' | sort | tail -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Repository ichida ZIP fayl topilmadi."
+            exit 1
+          fi
+
+          echo "Using archive: $ZIP_FILE"
+          rm -rf /tmp/resto-project
+          mkdir -p /tmp/resto-project
+          unzip -q "$ZIP_FILE" -d /tmp/resto-project
+
+          PROJECT_DIR="$(find /tmp/resto-project -name package.json -type f -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ZIP ichida package.json topilmadi."
+            exit 1
+          fi
+
+          echo "Project directory: $PROJECT_DIR"
+
+          # Replace old app files with the contents of the uploaded project.
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' ! -name '*.zip' -exec rm -rf {} +
+          cp -a "$PROJECT_DIR"/. .
+
+          if [ ! -f package.json ]; then
+            echo "package.json root papkaga ko'chmadi."
+            exit 1
+          fi
+
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -37,8 +73,12 @@ jobs:
       - name: Build web application
         run: npm run build
 
-      - name: Add Capacitor Android
-        run: npx cap add android
+      - name: Add Android platform if missing
+        shell: bash
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
 
       - name: Sync Android project
         run: npx cap sync android
@@ -53,4 +93,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RESTO-CONTROL-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
