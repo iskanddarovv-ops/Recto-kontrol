@@ -1,43 +1,69 @@
-# Simple workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages
+
+name: Deploy RESTO CONTROL PWA
 
 on:
-  # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
+
+      - name: Build PWA from ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Loyiha ZIP fayli topilmadi"
+            exit 1
+          fi
+
+          mkdir extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          PROJECT_DIR=$(dirname "$(find extracted -name package.json -print -quit)")
+          cd "$PROJECT_DIR"
+
+          sed -i "s|export default defineConfig({|export default defineConfig({ base: '/Recto-kontrol/',|" vite.config.ts
+
+          sed -i 's|href="/manifest.webmanifest"|href="./manifest.webmanifest"|' index.html
+          sed -i 's|href="/pwa-icon.png"|href="./pwa-icon.png"|' index.html
+
+          sed -i 's|"/"| "./"|g; s|"/index.html"| "./index.html"|g; s|"/manifest.webmanifest"| "./manifest.webmanifest"|g; s|"/pwa-icon.png"| "./pwa-icon.png"|g' public/sw.js
+
+          sed -i 's|register('\''/sw.js'\'')|register('\''./sw.js'\'')|' src/main.tsx
+
+          sed -i 's|"start_url": "/"|"start_url": "./"|' public/manifest.webmanifest
+          sed -i 's|"scope": "/"|"scope": "./"|' public/manifest.webmanifest
+          sed -i 's|"src": "/pwa-icon.png"|"src": "./pwa-icon.png"|' public/manifest.webmanifest
+
+          npm install
+          npm run build
+
+          mkdir -p "$GITHUB_WORKSPACE/pages-dist"
+          cp -r dist/. "$GITHUB_WORKSPACE/pages-dist/"
+
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: '.'
+          path: pages-dist
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
